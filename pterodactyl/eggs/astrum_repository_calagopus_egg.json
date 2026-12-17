@@ -1,5 +1,5 @@
 {
-  "_comment": "Astrum Repository (Rust) Calagopus/Pterodactyl egg. Requires an external PostgreSQL 18+ database; the Astrum image is amd64 only.",
+  "_comment": "Astrum Repository (Rust) の Calagopus/Pterodactyl 用エッグ。外部の PostgreSQL 18 以降のデータベースが必要です。Astrum のイメージは amd64 のみ対応です。",
   "meta": {
     "version": "PTDL_v2",
     "update_url": null
@@ -7,11 +7,11 @@
   "exported_at": "2026-12-17T00:00:00+00:00",
   "name": "Astrum Repository",
   "author": "kuripasanda",
-  "description": "Rust-based multi-format artifact repository server. Runs the official Astrum container image; PostgreSQL must be provided separately.",
+  "description": "Rust製の複数形式対応アーティファクトリポジトリサーバーです。公式の Astrum コンテナイメージを実行します。PostgreSQL は別途用意してください。",
   "features": [],
   "docker_images": {
-    "Astrum latest": "docker.io/globalartltd/astrum-repository:latest",
-    "Astrum stable 3.0.0": "docker.io/globalartltd/astrum-repository:3.0.0"
+    "Astrum 最新版": "docker.io/globalartltd/astrum-repository:latest",
+    "Astrum 安定版 3.0.0": "docker.io/globalartltd/astrum-repository:3.0.0"
   },
   "file_denylist": [],
   "startup": "astrum",
@@ -19,9 +19,7 @@
     "files": "{}",
     "startup": {
       "done": [
-        "listening",
-        "server started",
-        "HTTP server"
+        "serving requests"
       ],
       "userInteraction": []
     },
@@ -30,15 +28,15 @@
   },
   "scripts": {
     "installation": {
-      "script": "# No installation is required: the official Astrum container image includes the server binary and web UI.",
+      "script": "# インストール処理は不要です。公式の Astrum コンテナイメージにサーバー本体と Web UI が含まれています。",
       "container": "ghcr.io/pterodactyl/yolks:debian",
       "entrypoint": "bash"
     }
   },
   "variables": [
     {
-      "name": "Astrum PostgreSQL Connection URL",
-      "description": "Required PostgreSQL connection URL, e.g. postgres://astrum:password@postgres-host:5432/astrum. Use a dedicated DB/user and do not expose PostgreSQL publicly.",
+      "name": "PostgreSQL 接続URL",
+      "description": "必須。PostgreSQL の接続URLです。例: postgres://astrum:password@postgres-host:5432/astrum 。専用のデータベースとユーザーを使い、PostgreSQL は外部に公開しないでください。",
       "env_variable": "ASTRUM_DATABASE_URL",
       "default_value": "",
       "user_viewable": true,
@@ -46,17 +44,17 @@
       "rules": "required|string"
     },
     {
-      "name": "Astrum Data Directory",
-      "description": "Persistent data directory inside the container. The official image defaults to /astrum-data; do not change unless you also adjust mounts.",
+      "name": "データディレクトリ",
+      "description": "永続データの保存先です。書き込み可能なサーバーボリューム /home/container 内を指定してください。イメージ標準の /astrum-data は uid 200 の所有で、この環境では書き込めません。",
       "env_variable": "ASTRUM_DATA_DIR",
-      "default_value": "/astrum-data",
+      "default_value": "/home/container/astrum-data",
       "user_viewable": false,
       "user_editable": false,
       "rules": "required|string"
     },
     {
-      "name": "Astrum Listen Address",
-      "description": "Bind address and port inside the container. Must match the allocation/container port.",
+      "name": "待ち受けアドレス",
+      "description": "コンテナ内で待ち受けるアドレスとポートです。割り当てポート（コンテナ側のポート）と一致させてください。",
       "env_variable": "ASTRUM_LISTEN",
       "default_value": "0.0.0.0:8081",
       "user_viewable": true,
@@ -64,8 +62,8 @@
       "rules": "required|string"
     },
     {
-      "name": "Database Schema",
-      "description": "PostgreSQL schema Astrum creates/uses.",
+      "name": "データベーススキーマ",
+      "description": "Astrum が作成・使用する PostgreSQL のスキーマです。",
       "env_variable": "ASTRUM_DATABASE_SCHEMA",
       "default_value": "astrum",
       "user_viewable": true,
@@ -73,8 +71,8 @@
       "rules": "required|string|alpha_dash"
     },
     {
-      "name": "Database Max Connections",
-      "description": "Maximum number of PostgreSQL connections for Astrum.",
+      "name": "データベース最大接続数",
+      "description": "Astrum が使う PostgreSQL の最大接続数です。",
       "env_variable": "ASTRUM_DATABASE_MAX_CONNECTIONS",
       "default_value": "20",
       "user_viewable": true,
@@ -82,8 +80,8 @@
       "rules": "required|integer|min:1|max:200"
     },
     {
-      "name": "Astrum Log Filter",
-      "description": "Tracing log filter. Example: info,sqlx=warn",
+      "name": "ログフィルター",
+      "description": "Tracing のログフィルターです。例: info,sqlx=warn",
       "env_variable": "ASTRUM_LOG",
       "default_value": "info,sqlx=warn",
       "user_viewable": true,
@@ -91,8 +89,8 @@
       "rules": "required|string"
     },
     {
-      "name": "Astrum Log Format",
-      "description": "Use text or json logging.",
+      "name": "ログ形式",
+      "description": "ログの出力形式です。text または json を指定します。",
       "env_variable": "ASTRUM_LOG_FORMAT",
       "default_value": "text",
       "user_viewable": true,
@@ -100,8 +98,8 @@
       "rules": "required|string|in:text,json"
     },
     {
-      "name": "Astrum Node Name",
-      "description": "Optional node name shown in logs and admin UI.",
+      "name": "ノード名",
+      "description": "任意。ログと管理画面に表示されるノード名です。",
       "env_variable": "ASTRUM_NODE_NAME",
       "default_value": "astrum",
       "user_viewable": true,
