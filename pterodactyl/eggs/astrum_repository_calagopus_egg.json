@@ -1,0 +1,112 @@
+{
+  "_comment": "Astrum Repository (Rust) Calagopus/Pterodactyl egg. Requires an external PostgreSQL 18+ database; the Astrum image is amd64 only.",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-17T00:00:00+00:00",
+  "name": "Astrum Repository",
+  "author": "kuripasanda",
+  "description": "Rust-based multi-format artifact repository server. Runs the official Astrum container image; PostgreSQL must be provided separately.",
+  "features": [],
+  "docker_images": {
+    "Astrum latest": "docker.io/globalartltd/astrum-repository:latest",
+    "Astrum stable 3.0.0": "docker.io/globalartltd/astrum-repository:3.0.0"
+  },
+  "file_denylist": [],
+  "startup": "astrum",
+  "config": {
+    "files": "{}",
+    "startup": {
+      "done": [
+        "listening",
+        "server started",
+        "HTTP server"
+      ],
+      "userInteraction": []
+    },
+    "stop": "^SIGTERM",
+    "logs": "{}"
+  },
+  "scripts": {
+    "installation": {
+      "script": "# No installation is required: the official Astrum container image includes the server binary and web UI.",
+      "container": "ghcr.io/pterodactyl/yolks:debian",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Astrum PostgreSQL Connection URL",
+      "description": "Required PostgreSQL connection URL, e.g. postgres://astrum:password@postgres-host:5432/astrum. Use a dedicated DB/user and do not expose PostgreSQL publicly.",
+      "env_variable": "ASTRUM_DATABASE_URL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string"
+    },
+    {
+      "name": "Astrum Data Directory",
+      "description": "Persistent data directory inside the container. The official image defaults to /astrum-data; do not change unless you also adjust mounts.",
+      "env_variable": "ASTRUM_DATA_DIR",
+      "default_value": "/astrum-data",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|string"
+    },
+    {
+      "name": "Astrum Listen Address",
+      "description": "Bind address and port inside the container. Must match the allocation/container port.",
+      "env_variable": "ASTRUM_LISTEN",
+      "default_value": "0.0.0.0:8081",
+      "user_viewable": true,
+      "user_editable": false,
+      "rules": "required|string"
+    },
+    {
+      "name": "Database Schema",
+      "description": "PostgreSQL schema Astrum creates/uses.",
+      "env_variable": "ASTRUM_DATABASE_SCHEMA",
+      "default_value": "astrum",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|alpha_dash"
+    },
+    {
+      "name": "Database Max Connections",
+      "description": "Maximum number of PostgreSQL connections for Astrum.",
+      "env_variable": "ASTRUM_DATABASE_MAX_CONNECTIONS",
+      "default_value": "20",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|min:1|max:200"
+    },
+    {
+      "name": "Astrum Log Filter",
+      "description": "Tracing log filter. Example: info,sqlx=warn",
+      "env_variable": "ASTRUM_LOG",
+      "default_value": "info,sqlx=warn",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string"
+    },
+    {
+      "name": "Astrum Log Format",
+      "description": "Use text or json logging.",
+      "env_variable": "ASTRUM_LOG_FORMAT",
+      "default_value": "text",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:text,json"
+    },
+    {
+      "name": "Astrum Node Name",
+      "description": "Optional node name shown in logs and admin UI.",
+      "env_variable": "ASTRUM_NODE_NAME",
+      "default_value": "astrum",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:128"
+    }
+  ]
+}
