@@ -1,0 +1,65 @@
+{
+  "uuid": "86e0396e-7415-4ddc-aa88-377a6fe94c8b",
+  "name": "Hickory DNS",
+  "description": "Rust製DNSサーバー。公式イメージ hickorydns/hickory-dns のバイナリを使用します。",
+  "author": "admin@example.com",
+  "config": {
+    "files": {},
+    "startup": {
+      "done": [
+        "server starting up, awaiting connections"
+      ],
+      "strip_ansi": true
+    },
+    "stop": {
+      "type": "signal",
+      "value": "SIGTERM"
+    }
+  },
+  "scripts": {
+    "installation": {
+      "container": "alpine:3.23",
+      "entrypoint": "ash",
+      "content": "#!/bin/ash\n# 公式イメージ hickorydns/hickory-dns から hickory-dns 本体を取り出して /mnt/server に配置する\nset -eu\n\napk add --no-cache curl jq tar >/dev/null\n\nIMAGE=\"hickorydns/hickory-dns\"\nTAG=\"${HICKORY_TAG:-latest}\"\nSERVER=/mnt/server\nWORK=\"$SERVER/.hickory-install\"\nROOTFS=\"$WORK/rootfs\"\n\ncase \"$(uname -m)\" in\n    x86_64) ARCH=amd64 ;;\n    aarch64) ARCH=arm64 ;;\n    *) echo \"未対応のCPUアーキテクチャです: $(uname -m)\"; exit 1 ;;\nesac\n\nrm -rf \"$WORK\"\nmkdir -p \"$ROOTFS\"\ntrap 'rm -rf \"$WORK\"' EXIT\n\necho \"Docker Hub から $IMAGE:$TAG ($ARCH) を取得します\"\nTOKEN=$(curl -fsSL \"https://auth.docker.io/token?service=registry.docker.io&scope=repository:$IMAGE:pull\" | jq -r .token)\n\nfetch() {\n    curl -fsSL --retry 3 -H \"Authorization: Bearer $TOKEN\" \\\n        -H \"Accept: application/vnd.oci.image.index.v1+json\" \\\n        -H \"Accept: application/vnd.docker.distribution.manifest.list.v2+json\" \\\n        -H \"Accept: application/vnd.oci.image.manifest.v1+json\" \\\n        -H \"Accept: application/vnd.docker.distribution.manifest.v2+json\" \\\n        -o \"$2\" \"https://registry-1.docker.io/v2/$IMAGE/$1\"\n}\n\nfetch \"manifests/$TAG\" \"$WORK/manifest.json\"\n\nif jq -e '.manifests' \"$WORK/manifest.json\" >/dev/null; then\n    DIGEST=$(jq -r --arg a \"$ARCH\" '[.manifests[] | select(.platform.os == \"linux\" and .platform.architecture == $a)][0].digest // empty' \"$WORK/manifest.json\")\n    [ -n \"$DIGEST\" ] || { echo \"このタグには linux/$ARCH のイメージがありません\"; exit 1; }\n    fetch \"manifests/$DIGEST\" \"$WORK/manifest.json\"\nfi\n\nfor LAYER in $(jq -r '.layers[].digest' \"$WORK/manifest.json\"); do\n    echo \"レイヤー取得: $LAYER\"\n    fetch \"blobs/$LAYER\" \"$WORK/layer\"\n    echo \"${LAYER#sha256:}  $WORK/layer\" | sha256sum -c - >/dev/null\n    tar -xf \"$WORK/layer\" -C \"$ROOTFS\"\ndone\n\nmkdir -p \"$SERVER/bin\" \"$SERVER/lib\" \"$SERVER/dns\" \"$SERVER/config\" \"$SERVER/zones\"\n\ncp \"$ROOTFS/usr/bin/hickory-dns\" \"$SERVER/bin/hickory-dns\"\nchmod 755 \"$SERVER/bin/hickory-dns\"\nLIBGCC=$(find \"$ROOTFS\" -name 'libgcc_s.so.1' | head -n 1)\n[ -n \"$LIBGCC\" ] || { echo \"libgcc_s.so.1 がイメージ内にありません\"; exit 1; }\ncp -L \"$LIBGCC\" \"$SERVER/lib/libgcc_s.so.1\"\ncp -L \"$ROOTFS\"/usr/share/dns/root.* \"$SERVER/dns/\"\n\n# 設定とゾーンは、既にあれば上書きしない\nwrite_new() {\n    if [ -e \"$1\" ]; then\n        cat >/dev/null\n        echo \"既存ファイルを保持: $1\"\n    else\n        cat >\"$1\"\n    fi\n}\n\nACL='# 問い合わせを許可する送信元。0.0.0.0/0 を足すとオープンリゾルバになるので注意\nallow_networks = [\n    \"127.0.0.0/8\", \"10.0.0.0/8\", \"172.16.0.0/12\", \"192.168.0.0/16\", \"100.64.0.0/10\",\n    \"::1/128\", \"fc00::/7\", \"fe80::/10\",\n]'\n\nwrite_new \"$SERVER/config/forwarder.toml\" <<CONF\n$ACL\n\n# ローカルゾーン (zones/home.arpa.zone)\n[[zones]]\nzone = \"home.arpa\"\nzone_type = \"Primary\"\nfile = \"home.arpa.zone\"\n\n# それ以外は上流へ転送\n[[zones]]\nzone = \".\"\nzone_type = \"External\"\n\n[zones.stores]\ntype = \"forward\"\nname_servers = [\n    { ip = \"1.1.1.1\", connections = [{ protocol = { type = \"udp\" } }, { protocol = { type = \"tcp\" } }] },\n    { ip = \"1.0.0.1\", connections = [{ protocol = { type = \"udp\" } }, { protocol = { type = \"tcp\" } }] },\n]\nCONF\n\nwrite_new \"$SERVER/config/recursor.toml\" <<CONF\n$ACL\n\n[[zones]]\nzone = \"home.arpa\"\nzone_type = \"Primary\"\nfile = \"home.arpa.zone\"\n\n[[zones]]\nzone = \".\"\nzone_type = \"External\"\n\n[zones.stores]\ntype = \"recursor\"\n# zones ディレクトリからの相対パス\nroots = \"../dns/root.hints\"\nCONF\n\nwrite_new \"$SERVER/zones/home.arpa.zone\" <<'ZONE'\n$TTL 300\n@       IN  SOA ns.home.arpa. admin.home.arpa. ( 1 3600 600 86400 300 )\n@       IN  NS  ns.home.arpa.\nns      IN  A   127.0.0.1\n; 例: server  IN  A  192.168.1.10\nZONE\n\necho \"動作確認\"\nexport LD_LIBRARY_PATH=\"$SERVER/lib\"\n\"$SERVER/bin/hickory-dns\" --version\nfor CONF in forwarder recursor; do\n    \"$SERVER/bin/hickory-dns\" --validate -c \"$SERVER/config/$CONF.toml\" -z \"$SERVER/zones\" \\\n        || echo \"警告: config/$CONF.toml の検証に失敗しました\"\ndone\n\necho \"インストール完了\"\n"
+    }
+  },
+  "startup_commands": {
+    "Forwarder": "LD_LIBRARY_PATH=/home/container/lib /home/container/bin/hickory-dns -c /home/container/config/forwarder.toml -z /home/container/zones -p {{SERVER_PORT}}",
+    "Recursor": "LD_LIBRARY_PATH=/home/container/lib /home/container/bin/hickory-dns -c /home/container/config/recursor.toml -z /home/container/zones -p {{SERVER_PORT}}"
+  },
+  "features": [],
+  "docker_images": {
+    "Alpine": "ghcr.io/pterodactyl/yolks:alpine"
+  },
+  "file_denylist": [],
+  "variables": [
+    {
+      "name": "イメージタグ",
+      "description": "取得する hickorydns/hickory-dns のタグ。変更後は再インストールしてください。",
+      "order": 1,
+      "env_variable": "HICKORY_TAG",
+      "default_value": "latest",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "string",
+        "max:128"
+      ]
+    },
+    {
+      "name": "ログレベル",
+      "description": "info か debug (起動完了の検知に info 以上の出力が必要です)。",
+      "order": 2,
+      "env_variable": "RUST_LOG",
+      "default_value": "info",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "string",
+        "in:info,debug"
+      ]
+    }
+  ]
+}
